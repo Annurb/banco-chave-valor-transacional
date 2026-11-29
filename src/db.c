@@ -22,6 +22,17 @@ void db_init(db_t *self, wal_t *wal)
         table_insert(&self->table, key, INITIAL_BALANCE);
     }
 
+    //novo
+    self->n_parts = config.partitions;                           // uma cópia do valor da opção -s que você passa na linha de comando
+    self->parts = malloc(self->n_parts * sizeof(partition_t));   // o resultado é um vetor
+    for (unsigned int i = 0; i < self->n_parts; i++)             // inicializa as travas prontas de cada parts
+    {
+        pthread_mutex_init(&self->parts[i].readers_mutex, NULL);
+        self->parts[i].readers = 0;                         //começa sem nenhum leitor
+        sem_init(&self->parts[i].gate, 0, 1);               //inicializa "aberta"
+        sem_init(&self->parts[i].room_empty, 0, 1);         //inicialmente a partição não está ocupada
+    }
+
     /* TODO: Adicionar código aqui se necessário! */
 
     plog("[db] Initialized\n");
@@ -29,6 +40,15 @@ void db_init(db_t *self, wal_t *wal)
 
 void db_finalize(db_t *self)
 {
+    //o contrario do init, na ordem inversa 
+    for (unsigned int i = 0; i < self->n_parts; i++)
+    {
+        pthread_mutex_destroy(&self->parts[i].readers_mutex);
+        sem_destroy(&self->parts[i].gate);
+        sem_destroy(&self->parts[i].room_empty);
+    }
+    free(self->parts);
+
     /* TODO: Adicionar código aqui se necessário! */
 
     table_finalize(&self->table);
@@ -37,11 +57,33 @@ void db_finalize(db_t *self)
 
 void db_acquire_read(db_t *self, const char *key)
 {
+    partition_t *p = &self->parts[db_partition_of(self, key)];      //pega o endereço da partiçao com o indice calculado nessa funcao
+
+    sem_wait(&p->gate);     // espera se algum escritor estiver segurando o gate (referente ao db acquire pair)
+    sem_post(&p->gate);     // devolve o gate na hora para os próximos
+
+    //um leitor por vez para o contador e verificação
+    pthread_mutex_lock(&p->readers_mutex);
+    p->readers++;
+    if (p->readers == 1)            //se for o primeiro leitor, ele confirma que a sala está ocupada
+        sem_wait(&p->room_empty);   //de 1 pra 0
+    pthread_mutex_unlock(&p->readers_mutex);
+
     /* TODO: Implementar! */
 }
 
 void db_release_read(db_t *self, const char *key)
 {
+    partition_t *p = &self->parts[db_partition_of(self, key)];
+
+    //um leitor por vez para o contador e verificação
+    pthread_mutex_lock(&p->readers_mutex);
+    p->readers--;
+    if (p->readers == 0)            // o ultimo leitor libera a sala
+        sem_post(&p->room_empty);
+    pthread_mutex_unlock(&p->readers_mutex);
+
+
     /* TODO: Implementar! */
 }
 
@@ -57,11 +99,24 @@ void db_release_pair(db_t *self, const char *from, const char *to)
 
 void db_snapshot_begin(db_t *self)
 {
+    //essa funcao serve para congelar tudo para fazerem a cópia dos saldos (essa parte ja vem pronta)
+    for (unsigned int i = 0; i < self->n_parts; i++) {
+        sem_wait(&self->parts[i].gate);             // fecha o gate, e ninguém novo entra naquela partição
+        sem_wait(&self->parts[i].room_empty);       // espera quem já tava lá dentro sair (leitores e transferências acontecendo)
+    }
+    // tem que ser em ordem crescente, seguindo que as transferencias travam as contas nessa ordem tmb
+    // entao nao causa deadlock
+
     /* TODO: Implementar! */
 }
 
 void db_snapshot_end(db_t *self)
 {
+    //libera o congelamento, devolve a sala livre e o gate aberto
+    for (unsigned int i = 0; i < self->n_parts; i++) {
+    sem_post(&self->parts[i].room_empty);
+    sem_post(&self->parts[i].gate);
+}
     /* TODO: Implementar! */
 }
 

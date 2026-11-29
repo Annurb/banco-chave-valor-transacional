@@ -12,13 +12,28 @@
     #include <semaphore.h>
     #include "wal.h"
 
+    //novo struct
+    //uma partição: trava de leitores/escritor sem starvation
+    typedef struct partition
+    {
+        pthread_mutex_t readers_mutex; //para protege o contador readers
+        int readers;            //leitores dentro da partição
+        sem_t gate;             //nao deixa novos leitores furarem a fila 
+        sem_t room_empty;       //1 se não há ninguem (leitor ou escritor)
+    } partition_t;
+
     /**
      * @brief O banco de dados.
      */
+
     typedef struct db
     {
         table_t table; /* Tabela hash com as contas (sem sincronização). */
         wal_t *wal;    /* Referência para o log.                          */
+
+        //novo
+        partition_t *parts;      // vetor de partições 
+        unsigned int n_parts;    // quantas partições  
 
         /* TODO: Adicione aqui os atributos que achar necessários para implementar o
         comportamento do banco. Esses atributos deverão ser usados pelas funções
