@@ -90,11 +90,38 @@ void db_release_read(db_t *self, const char *key)
 void db_acquire_pair(db_t *self, const char *from, const char *to)
 {
     /* TODO: Implementar! */
+    unsigned int a = db_partition_of(self, from); // pega a particao do from da tabela hash
+    unsigned int b = db_partition_of(self, to); // peha a particao do to da tabela hash
+
+    if(a == b){ // Se estiver na mesa particao ele so trava uma vez
+        sem_wait(&self->parts[a].gate); // decrementa o semaforo e fecha o portao( vai de 1 a 0). que chega depois fica esperando
+        sem_wait(&self->parts[a].room_empty); // a sala nao vai estar mais vazia
+        return;
+    }
+    if(a>b){ // garante que a<b, ou seja, a ordem seja crescente
+        // isso impede deadlock de espera cicular em que um tranfere pro outro
+        unsigned int t = a;
+        a = b;
+        b = t;
+    }
+    sem_wait(&self->parts[a].gate); // fecha o portao de a
+    sem_wait(&self->parts[a].room_empty); // sala nao vazia
+    sem_wait(&self->parts[b].gate); // fecha o portao de b
+    sem_wait(&self->parts[b].room_empty); // sala nao vazia da particao
+    
 }
 
 void db_release_pair(db_t *self, const char *from, const char *to)
 {
     /* TODO: Implementar! */
+     unsigned int a = db_partition_of(self, from); // pega a particao do from da tabela hash
+    unsigned int b = db_partition_of(self, to); // peha a particao do to da tabela hash
+    sem_post(&self->parts[a].room_empty); // adiciona 1 a particao porque agora a sala vai estar vazia de novo
+    sem_post(&self->parts[a].gate); // reabre oo portao
+    if(a != b){ // se eles forem diferentes, é seguro fazer o sem_post na particao b
+        sem_post(&self->parts[b].room_empty); // agr a sala ta vazia
+        sem_post(&self->parts[b].gate); // abre o portao
+    }
 }
 
 void db_snapshot_begin(db_t *self)
