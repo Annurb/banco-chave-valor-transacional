@@ -34,7 +34,7 @@ void wal_init(wal_t *self, disk_t *disk)
 void wal_finalize(wal_t *self)
 {
     /* TODO: Adicionar código aqui se necessário! */
-    free(self->buffer); // zerar o buffer
+    free(self->buffer); // libera a memória
     // destruir semaforos e mutex
     sem_destroy(&self->empty); 
     sem_destroy(&self->full);

@@ -126,7 +126,7 @@ void db_release_pair(db_t *self, const char *from, const char *to)
 
 void db_snapshot_begin(db_t *self)
 {
-    //essa funcao serve para congelar tudo para fazerem a cópia dos saldos (essa parte ja vem pronta)
+    //essa funcao serve para congelar tudo para fazerem a cópia dos saldos
     for (unsigned int i = 0; i < self->n_parts; i++) {
         sem_wait(&self->parts[i].gate);             // fecha o gate, e ninguém novo entra naquela partição
         sem_wait(&self->parts[i].room_empty);       // espera quem já tava lá dentro sair (leitores e transferências acontecendo)

@@ -12,22 +12,26 @@
     #include <semaphore.h>
     #include "storage.h"
 
-    /**
-     * @brief O log (write-ahead log) com group commit.
-     */
-    typedef struct waiter {
+    
+    typedef struct waiter 
+    {
         long lsn; // lsn so do cliente
         sem_t sem; // sem so do cliente
         struct waiter *next; // Proximo cliente 
+
     } waiter_t;
+
+    /**
+     * @brief O log (write-ahead log) com group commit.
+     */
 
     typedef struct wal
     {
         disk_t *disk; /* Referência para o disco. */
         int closed;
         pthread_mutex_t mutex;
-        sem_t full; // wal_append vai esperar aqui: buffer vai estar vazio
-        sem_t empty;
+        sem_t full;      // nº de registros no buffer; o writer espera aqui quando está vazio
+        sem_t empty;    // nº de vagas livres; wal_append espera aqui quando está cheio
         log_record_t *buffer;
         unsigned int count;
         long next_lsn;
