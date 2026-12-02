@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include "db.h"
 
+// 
 void db_init(db_t *self, wal_t *wal)
 {
     /* Cria as contas (NÃO ALTERE!). */
